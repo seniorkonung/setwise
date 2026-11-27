@@ -3,7 +3,7 @@ import { loads, shareOf, type Load, type MuscleId } from './muscles'
 
 export type MuscleSets = { total: number; byLoad: Record<Load, number> }
 
-const empty = (): MuscleSets => ({ total: 0, byLoad: { high: 0, medium: 0, low: 0 } })
+const empty = (): MuscleSets => ({ total: 0, byLoad: { high: 0, medium: 0 } })
 
 export const doneSets = (block: Block) => block.sets.filter((s) => s !== null).length
 

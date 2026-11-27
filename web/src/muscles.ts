@@ -67,13 +67,12 @@ export const regions: { name: string; muscles: { id: MuscleId; name: string }[] 
 
 export const muscles = regions.flatMap((r) => r.muscles)
 
-export type Load = 'high' | 'medium' | 'low'
+export type Load = 'high' | 'medium'
 
-// Подход с нагрузкой ниже высокой идёт в норму мышцы долей: share — сколько он стоит
+// Подход идёт в норму мышцы долей по нагрузке: share — сколько он стоит. Стабилизация не отмечается
 export const loads: { id: Load; name: string; short: string; share: number }[] = [
   { id: 'high', name: 'Высокая', short: 'В', share: 1 },
   { id: 'medium', name: 'Средняя', short: 'С', share: 1 / 2 },
-  { id: 'low', name: 'Низкая', short: 'Н', share: 1 / 4 },
 ]
 
 export const shareOf = (load: Load) => loads.find((l) => l.id === load)!.share

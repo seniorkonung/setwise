@@ -61,6 +61,19 @@ db.version(2)
       }),
   )
 
+// Низкой нагрузки больше нет: стабилизация почти не растит мышцу, и её подходы завышали прогресс.
+// Мышцы с низкой нагрузкой снимаются с упражнений
+db.version(3)
+  .stores({})
+  .upgrade((tx) =>
+    tx
+      .table('exercises')
+      .toCollection()
+      .modify((exercise) => {
+        for (const [muscle, load] of Object.entries(exercise.loads)) if (load === 'low') delete exercise.loads[muscle]
+      }),
+  )
+
 export async function saveExercise(id: string | null, name: string, loads: Exercise['loads']) {
   if (id) {
     await db.exercises.update(id, { name, loads })

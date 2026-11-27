@@ -115,7 +115,7 @@ export function ExerciseEditor({ exercise, name: initialName, blocks, onSaved, o
         <details open={history.length === 0} className="group mb-3">
           <summary className="mb-2 flex cursor-pointer list-none items-start justify-between gap-2 text-xs text-stone-500">
             <span>
-              Нагрузка на мышцы: подход идёт в норму мышцы целым при высокой, ½ при средней, ¼ при низкой
+              Нагрузка на мышцы: подход идёт в норму мышцы целым при высокой, ½ при средней. Мышцы, которые только стабилизируют, не отмечаются
               {loadSummary && <span className="mt-0.5 block text-stone-700 group-open:hidden">{loadSummary}</span>}
             </span>
             <svg viewBox="0 0 24 24" className="size-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
