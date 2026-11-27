@@ -38,7 +38,7 @@ export function AddBlockSheet({ day, exercises, blocks, onEditExercise, onClose 
   function select(id: string) {
     setPickedId(id)
     const previous = last.get(id)
-    setSets(previous?.reps.length ?? DEFAULT_SETS)
+    setSets(previous?.sets.length ?? DEFAULT_SETS)
     setWeight(previous?.weight == null ? '' : formatNumber(previous.weight))
   }
 

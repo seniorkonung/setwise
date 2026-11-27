@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { addSet, db, removeSet, setReps, type Block, type Exercise } from './db'
-import { doneSets, formatNumber, formatReps, formatWeight, parseNumber } from './progress'
+import { addSet, db, removeSet, setResult, type Block, type Exercise } from './db'
+import { doneSets, formatNumber, formatReps, formatSet, formatWeight, parseNumber } from './progress'
 import { RepsSheet } from './RepsSheet'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' })
@@ -11,12 +11,12 @@ const dayDate = (day: string) => {
   return new Date(y, m - 1, d)
 }
 
-// Повторы, которые подход скорее всего повторит: ближайший сделанный подход раньше в этом блоке,
-// иначе тот же подход прошлого раза
-function suggestReps(block: Block, index: number, previous: Block | undefined) {
-  const earlier = block.reps.slice(0, index).findLast((r) => r !== null)
-  if (earlier != null) return earlier
-  return previous?.reps[index] ?? previous?.reps.findLast((r) => r !== null) ?? null
+// Подход, который этот скорее всего повторит вместе с частичными: ближайший сделанный подход раньше
+// в этом блоке, иначе тот же подход прошлого раза
+function suggestSet(block: Block, index: number, previous: Block | undefined) {
+  const earlier = block.sets.slice(0, index).findLast((s) => s !== null)
+  if (earlier) return earlier
+  return previous?.sets[index] ?? previous?.sets.findLast((s) => s !== null) ?? null
 }
 
 type Props = {
@@ -28,7 +28,7 @@ type Props = {
 }
 
 // Блок дня: отягощение, подходы клетками и прошлый раз для сравнения. Касание пустого подхода
-// отмечает его с повторами прошлого подхода, касание сделанного — правка повторов
+// отмечает его повторами и частичными прошлого подхода, касание сделанного — правка
 export function BlockCard({ block, exercise, previous, onEditExercise }: Props) {
   const [editing, setEditing] = useState<number | null>(null)
 
@@ -39,8 +39,8 @@ export function BlockCard({ block, exercise, previous, onEditExercise }: Props) 
   }
 
   function tap(index: number) {
-    const suggested = suggestReps(block, index, previous)
-    if (block.reps[index] === null && suggested !== null) void setReps(block, index, suggested)
+    const suggested = suggestSet(block, index, previous)
+    if (block.sets[index] === null && suggested !== null) void setResult(block, index, suggested)
     else setEditing(index)
   }
 
@@ -57,17 +57,18 @@ export function BlockCard({ block, exercise, previous, onEditExercise }: Props) 
       </div>
 
       <div className="mt-2 grid grid-cols-6 gap-1.5">
-        {block.reps.map((reps, i) => (
+        {block.sets.map((set, i) => (
           <button
             key={i}
             type="button"
-            aria-label={reps === null ? `Подход ${i + 1}: отметить` : `Подход ${i + 1}: ${reps} повторов`}
+            aria-label={set === null ? `Подход ${i + 1}: отметить` : `Подход ${i + 1}: ${formatSet(set)}`}
             onClick={() => tap(i)}
-            className={`flex aspect-square items-center justify-center rounded-xl font-semibold tabular-nums ${
-              reps === null ? 'border-2 border-stone-300 text-stone-300' : 'bg-accent text-white'
+            className={`flex aspect-square flex-col items-center justify-center rounded-xl leading-none font-semibold tabular-nums ${
+              set === null ? 'border-2 border-stone-300 text-stone-300' : 'bg-accent text-white'
             }`}
           >
-            {reps ?? i + 1}
+            {set?.reps ?? i + 1}
+            {set !== null && set.partials > 0 && <span className="mt-0.5 text-xs font-medium text-white/75">+{set.partials}</span>}
           </button>
         ))}
         <button
@@ -91,10 +92,10 @@ export function BlockCard({ block, exercise, previous, onEditExercise }: Props) 
         createPortal(
         <RepsSheet
           index={editing}
-          reps={block.reps[editing] ?? suggestReps(block, editing, previous) ?? 10}
-          done={block.reps[editing] !== null}
-          onSave={(reps) => void setReps(block, editing, reps)}
-          onUndo={() => void setReps(block, editing, null)}
+          set={block.sets[editing] ?? suggestSet(block, editing, previous) ?? { reps: 10, partials: 0 }}
+          done={block.sets[editing] !== null}
+          onSave={(set) => void setResult(block, editing, set)}
+          onUndo={() => void setResult(block, editing, null)}
           onRemove={() => void removeSet(block, editing)}
           onClose={() => setEditing(null)}
         />,

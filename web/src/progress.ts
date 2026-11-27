@@ -1,11 +1,11 @@
-import type { Block, Exercise } from './db'
+import type { Block, Exercise, SetResult } from './db'
 import { loads, shareOf, type Load, type MuscleId } from './muscles'
 
 export type MuscleSets = { total: number; byLoad: Record<Load, number> }
 
 const empty = (): MuscleSets => ({ total: 0, byLoad: { high: 0, medium: 0, low: 0 } })
 
-export const doneSets = (block: Block) => block.reps.filter((r) => r !== null).length
+export const doneSets = (block: Block) => block.sets.filter((s) => s !== null).length
 
 // Сделанные подходы блоков по мышцам: подход идёт в норму мышцы долей по степени нагрузки
 export function setsByMuscle(blocks: Block[], exercises: Map<string, Exercise>) {
@@ -48,7 +48,14 @@ export const formatNumber = (n: number) => number.format(n)
 
 export const formatWeight = (weight: number | null) => (weight === null ? 'без отягощения' : `${formatNumber(weight)} кг`)
 
-export const formatReps = (block: Block) => block.reps.filter((r) => r !== null).join(' · ')
+// Подход «10» или с частичными повторами «10+3»
+export const formatSet = (set: SetResult) => (set.partials > 0 ? `${set.reps}+${set.partials}` : String(set.reps))
+
+export const formatReps = (block: Block) =>
+  block.sets
+    .filter((s) => s !== null)
+    .map(formatSet)
+    .join(' · ')
 
 // Число из поля ввода: запятая или точка; пусто — null, неверное — undefined
 export function parseNumber(text: string) {

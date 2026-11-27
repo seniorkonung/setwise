@@ -9,6 +9,9 @@ export type Exercise = {
   createdAt: number
 }
 
+// Сделанный подход: повторы и частичные повторы после отказа в его конце; 0 — без частичных
+export type SetResult = { reps: number; partials: number }
+
 // Блок — упражнение в дне: подходы с одним отягощением на весь блок
 export type Block = {
   id: string
@@ -17,8 +20,8 @@ export type Block = {
   exerciseId: string
   // Отягощение в кг; null — без отягощения
   weight: number | null
-  // Повторы каждого подхода блока; null — подход ещё не сделан
-  reps: (number | null)[]
+  // Подходы блока; null — подход ещё не сделан
+  sets: (SetResult | null)[]
   createdAt: number
 }
 
@@ -45,6 +48,19 @@ db.version(1).stores({
   norms: 'id',
 })
 
+// Подход хранит частичные повторы: повторы подходов переходят в подходы без частичных
+db.version(2)
+  .stores({})
+  .upgrade((tx) =>
+    tx
+      .table('blocks')
+      .toCollection()
+      .modify((block) => {
+        block.sets = (block.reps as (number | null)[]).map((reps) => (reps === null ? null : { reps, partials: 0 }))
+        delete block.reps
+      }),
+  )
+
 export async function saveExercise(id: string | null, name: string, loads: Exercise['loads']) {
   if (id) {
     await db.exercises.update(id, { name, loads })
@@ -63,19 +79,19 @@ export async function deleteExercise(id: string) {
 }
 
 export async function addBlock(day: string, exerciseId: string, sets: number, weight: number | null) {
-  await db.blocks.add({ id: crypto.randomUUID(), day, exerciseId, weight, reps: Array(sets).fill(null), createdAt: Date.now() })
+  await db.blocks.add({ id: crypto.randomUUID(), day, exerciseId, weight, sets: Array(sets).fill(null), createdAt: Date.now() })
 }
 
-export async function setReps(block: Block, index: number, reps: number | null) {
-  await db.blocks.update(block.id, { reps: block.reps.map((r, i) => (i === index ? reps : r)) })
+export async function setResult(block: Block, index: number, result: SetResult | null) {
+  await db.blocks.update(block.id, { sets: block.sets.map((s, i) => (i === index ? result : s)) })
 }
 
 export async function addSet(block: Block) {
-  await db.blocks.update(block.id, { reps: [...block.reps, null] })
+  await db.blocks.update(block.id, { sets: [...block.sets, null] })
 }
 
 export async function removeSet(block: Block, index: number) {
-  await db.blocks.update(block.id, { reps: block.reps.filter((_, i) => i !== index) })
+  await db.blocks.update(block.id, { sets: block.sets.filter((_, i) => i !== index) })
 }
 
 export function normAt(norms: Norm[], muscle: MuscleId, week: string) {
