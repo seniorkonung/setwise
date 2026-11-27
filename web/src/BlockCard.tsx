@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { addSet, db, removeSet, setResult, type Block, type Exercise } from './db'
 import { doneSets, formatNumber, formatReps, formatSet, formatWeight, parseNumber } from './progress'
 import { RepsSheet } from './RepsSheet'
+import { trendOf } from './strength'
+import { TrendMark } from './StrengthChart'
 
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' })
 
@@ -81,9 +83,13 @@ export function BlockCard({ block, exercise, previous, onEditExercise }: Props) 
         </button>
       </div>
 
+      {/* Прошлый раз и изменение силы к нему по уже сделанным подходам */}
       {previous && (
-        <p className="mt-2 text-xs text-stone-400">
-          {dateFormat.format(dayDate(previous.day))}: {formatWeight(previous.weight)} × {formatReps(previous)}
+        <p className="mt-2 flex gap-2 text-xs text-stone-400">
+          <span className="min-w-0 flex-1">
+            {dateFormat.format(dayDate(previous.day))}: {formatWeight(previous.weight)} × {formatReps(previous)}
+          </span>
+          <TrendMark trend={trendOf(block, previous)} />
         </p>
       )}
 

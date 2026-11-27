@@ -1,11 +1,21 @@
 import { useState } from 'react'
 import { deleteExercise, saveExercise, type Block, type Exercise } from './db'
-import { loads, regions, type Load, type MuscleId } from './muscles'
+import { loads, muscles, regions, type Load, type MuscleId } from './muscles'
 import { pluralRu } from './plural'
-import { doneSets, formatReps, formatWeight } from './progress'
+import { formatReps, formatWeight } from './progress'
+import { formatStrength, historyOf, strengthOf, trendOf } from './strength'
+import { StrengthChart, TrendMark } from './StrengthChart'
 import { usePage } from './usePage'
 
-const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' })
+const dateWithYearFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })
+
+// Год — только у дат прошлых лет
+function formatDay(day: string) {
+  const [y, m, d] = day.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return (y === new Date().getFullYear() ? dateFormat : dateWithYearFormat).format(date).replace(' г.', '')
+}
 
 type Props = {
   // null — новое упражнение
@@ -16,14 +26,16 @@ type Props = {
   onClose: () => void
 }
 
-// Упражнение: название, нагрузка на мышцы и история — прогрессия отягощения и повторов
+// Упражнение: динамика силы и история тренировок, ниже — название и нагрузка на мышцы. У нового
+// упражнения истории нет, и нагрузка открыта сразу
 export function ExerciseEditor({ exercise, name: initialName, blocks, onSaved, onClose }: Props) {
   const close = usePage(onClose)
   const [name, setName] = useState(initialName)
   const [muscleLoads, setMuscleLoads] = useState<Exercise['loads']>(exercise?.loads ?? {})
 
   const own = blocks.filter((b) => b.exerciseId === exercise?.id)
-  const history = own.filter((b) => doneSets(b) > 0).sort((a, b) => b.day.localeCompare(a.day) || b.createdAt - a.createdAt)
+  const history = exercise ? historyOf(exercise.id, blocks) : []
+  const loadSummary = muscles.flatMap((m) => (muscleLoads[m.id] ? [`${m.name} ${loads.find((l) => l.id === muscleLoads[m.id])!.short}`] : [])).join(', ')
 
   function setLoad(muscle: MuscleId, load: Load | null) {
     setMuscleLoads((l) => {
@@ -63,6 +75,35 @@ export function ExerciseEditor({ exercise, name: initialName, blocks, onSaved, o
           </button>
         </div>
 
+        {history.length > 0 && (
+          <>
+            <StrengthChart history={history} />
+            <h3 className="mt-5 mb-2 text-xs text-stone-500">История</h3>
+            <ul className="mb-5 rounded-xl bg-white px-3 py-1 shadow-sm">
+              {history
+                .map((b, i) => ({ block: b, trend: trendOf(b, history[i - 1]) }))
+                .reverse()
+                .map(({ block: b, trend }) => {
+                  const strength = strengthOf(b)
+                  return (
+                    <li key={b.id} className="border-b border-stone-100 py-2 text-sm last:border-0">
+                      <div className="flex justify-between gap-3">
+                        <span className="text-stone-500">{formatDay(b.day)}</span>
+                        <TrendMark trend={trend} />
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <span className="tabular-nums">
+                          {formatWeight(b.weight)} × {formatReps(b)}
+                        </span>
+                        {strength && <span className="shrink-0 text-stone-400">{formatStrength(strength)}</span>}
+                      </div>
+                    </li>
+                  )
+                })}
+            </ul>
+          </>
+        )}
+
         <input
           aria-label="Название"
           value={name}
@@ -71,7 +112,16 @@ export function ExerciseEditor({ exercise, name: initialName, blocks, onSaved, o
           className="mb-5 w-full rounded-xl bg-white px-3 py-2 shadow-sm outline-none"
         />
 
-        <h3 className="mb-2 text-xs text-stone-500">Нагрузка на мышцы: подход идёт в норму мышцы целым при высокой, ½ при средней, ¼ при низкой</h3>
+        <details open={history.length === 0} className="group mb-3">
+          <summary className="mb-2 flex cursor-pointer list-none items-start justify-between gap-2 text-xs text-stone-500">
+            <span>
+              Нагрузка на мышцы: подход идёт в норму мышцы целым при высокой, ½ при средней, ¼ при низкой
+              {loadSummary && <span className="mt-0.5 block text-stone-700 group-open:hidden">{loadSummary}</span>}
+            </span>
+            <svg viewBox="0 0 24 24" className="size-4 shrink-0 transition-transform group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </summary>
         {regions.map((r) => (
           <section key={r.name} className="mb-3 rounded-xl bg-white px-3 py-2 shadow-sm">
             <h4 className="py-1 text-xs text-stone-400">{r.name}</h4>
@@ -97,25 +147,7 @@ export function ExerciseEditor({ exercise, name: initialName, blocks, onSaved, o
             </ul>
           </section>
         ))}
-
-        {history.length > 0 && (
-          <>
-            <h3 className="mt-5 mb-2 text-xs text-stone-500">История</h3>
-            <ul className="mb-5 rounded-xl bg-white px-3 py-1 shadow-sm">
-              {history.map((b) => {
-                const [y, mo, d] = b.day.split('-').map(Number)
-                return (
-                  <li key={b.id} className="flex justify-between gap-3 border-b border-stone-100 py-2 text-sm last:border-0">
-                    <span className="text-stone-500">{dateFormat.format(new Date(y, mo - 1, d)).replace(' г.', '')}</span>
-                    <span className="text-right tabular-nums">
-                      {formatWeight(b.weight)} × {formatReps(b)}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </>
-        )}
+        </details>
 
         {exercise && (
           <button type="button" className="mt-2 w-full rounded-2xl bg-red-50 py-2.5 font-medium text-red-700" onClick={() => void remove()}>

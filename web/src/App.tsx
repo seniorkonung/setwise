@@ -5,6 +5,7 @@ import { BlockCard } from './BlockCard'
 import { db, normAt } from './db'
 import { ErrorToast } from './ErrorToast'
 import { ExerciseEditor } from './ExerciseEditor'
+import { ExercisesPage } from './ExercisesPage'
 import { muscles, regions } from './muscles'
 import { MuscleRow } from './MuscleRow'
 import { NormsPage } from './NormsPage'
@@ -46,6 +47,7 @@ export default function App() {
 
   const [adding, setAdding] = useState(false)
   const [editingNorms, setEditingNorms] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
   const [editing, setEditing] = useState<EditingExercise | null>(null)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
@@ -86,7 +88,10 @@ export default function App() {
               {unitLabels[u]}
             </button>
           ))}
-          <button type="button" className="ml-auto rounded-full px-3 py-1.5 text-sm text-stone-500" onClick={() => setEditingNorms(true)}>
+          <button type="button" className="ml-auto rounded-full px-2 py-1.5 text-sm text-stone-500" onClick={() => setBrowsing(true)}>
+            Упражнения
+          </button>
+          <button type="button" className="rounded-full px-2 py-1.5 text-sm text-stone-500" onClick={() => setEditingNorms(true)}>
             Нормы
           </button>
         </div>
@@ -170,6 +175,14 @@ export default function App() {
           blocks={blocks}
           onEditExercise={(id, name, saved) => setEditing({ id, name, saved })}
           onClose={() => setAdding(false)}
+        />
+      )}
+      {browsing && (
+        <ExercisesPage
+          exercises={exercises}
+          blocks={blocks}
+          onOpen={(id) => setEditing({ id, name: id ? (byId.get(id)?.name ?? '') : '', saved: () => {} })}
+          onClose={() => setBrowsing(false)}
         />
       )}
       {editingNorms && <NormsPage norms={norms} week={week} onClose={() => setEditingNorms(false)} />}
