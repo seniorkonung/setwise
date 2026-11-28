@@ -1,5 +1,15 @@
 export type Unit = 'day' | 'week'
 
+// День начинается в 3 часа ночи: тренировка после полуночи относится к прошедшему дню
+const DAY_START_HOUR = 3
+
+// Текущий момент по часам дня приложения: до 3 часов ночи — ещё предыдущий день
+export function appNow() {
+  const now = new Date()
+  now.setHours(now.getHours() - DAY_START_HOUR)
+  return now
+}
+
 export function startOfDay(now: Date) {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate())
 }

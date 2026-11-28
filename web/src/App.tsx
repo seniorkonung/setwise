@@ -9,7 +9,7 @@ import { ExercisesPage } from './ExercisesPage'
 import { muscles, regions } from './muscles'
 import { MuscleRow } from './MuscleRow'
 import { NormsPage } from './NormsPage'
-import { addDays, dayKey, fromDayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
+import { addDays, appNow, dayKey, fromDayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
 import { doneSets, previousBlock, setsByMuscle } from './progress'
 import { useSwipe } from './useSwipe'
 
@@ -17,11 +17,11 @@ const unitLabels: Record<Unit, string> = { day: 'День', week: 'Неделя'
 
 const startFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' })
 
-// Текущее время раз в минуту: в полночь текущий период сменяется без перезагрузки
+// Текущее время раз в минуту: в 3 часа ночи текущий период сменяется без перезагрузки
 function useNow() {
-  const [now, setNow] = useState(() => new Date())
+  const [now, setNow] = useState(appNow)
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000)
+    const timer = setInterval(() => setNow(appNow()), 60_000)
     return () => clearInterval(timer)
   }, [])
   return now
