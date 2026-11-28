@@ -6,7 +6,7 @@ import { db, normAt } from './db'
 import { ErrorToast } from './ErrorToast'
 import { ExerciseEditor } from './ExerciseEditor'
 import { ExercisesPage } from './ExercisesPage'
-import { muscles, regions, type MuscleId } from './muscles'
+import { muscles, regions } from './muscles'
 import { MuscleRow } from './MuscleRow'
 import { NormsPage } from './NormsPage'
 import { addDays, dayKey, fromDayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
@@ -65,14 +65,13 @@ export default function App() {
     blocks.filter((b) => b.day >= windowDays[0] && b.day <= windowDays[6]),
     byId,
   )
-  // Начало учёта — первый день со сделанным подходом: дни окна до него не в счёт, и норма окна
-  // уменьшается по дням учёта
+  // Начало учёта — первый день со сделанным подходом. Норма от него не зависит: неделя, в которую
+  // начат учёт, только подписывается неполной, чтобы её недобор в истории был понятен
   const firstDay = blocks
     .filter((b) => doneSets(b) > 0)
     .map((b) => b.day)
     .sort()[0]
-  const trackedDays = firstDay ? windowDays.filter((d) => d >= firstDay).length : 7
-  const normOf = (muscle: MuscleId) => Math.ceil((normAt(norms, muscle, week) * trackedDays) / 7)
+  const partialWeek = unit === 'week' && firstDay !== undefined && firstDay > windowDays[0] && firstDay <= windowDays[6]
   const dayBlocks = blocks.filter((b) => b.day === shownDay).sort((a, b) => a.createdAt - b.createdAt)
   const daySets = setsByMuscle(dayBlocks, byId)
   const noNorms = muscles.every((m) => normAt(norms, m.id, week) === 0)
@@ -155,17 +154,13 @@ export default function App() {
           </>
         ) : null}
 
-        {trackedDays > 0 && trackedDays < 7 && (
-          <p className="mb-2 px-1 text-xs text-stone-400">
-            Учёт идёт с {startFormat.format(fromDayKey(firstDay!))} — норма на {trackedDays} из 7 дней
-          </p>
-        )}
+        {partialWeek && <p className="mb-2 px-1 text-xs text-stone-400">Неполная неделя: учёт с {startFormat.format(fromDayKey(firstDay))}</p>}
         {regions.map((r) => (
           <section key={r.name} className="mb-3">
             <h3 className="mb-1 px-1 text-xs text-stone-400">{r.name}</h3>
             <ul className="rounded-2xl bg-white px-4 py-1 shadow-sm">
               {r.muscles.map((m) => (
-                <MuscleRow key={m.id} name={m.name} sets={windowSets.get(m.id)} norm={normOf(m.id)} day={unit === 'day' ? daySets.get(m.id) : undefined} />
+                <MuscleRow key={m.id} name={m.name} sets={windowSets.get(m.id)} norm={normAt(norms, m.id, week)} day={unit === 'day' ? daySets.get(m.id) : undefined} />
               ))}
             </ul>
           </section>
