@@ -24,6 +24,11 @@ export function dayKey(day: Date) {
   return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`
 }
 
+export function fromDayKey(key: string) {
+  const [y, m, d] = key.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
 // Календарный период со сдвигом от текущего: [start, end)
 export function periodOf(unit: Unit, offset: number, now: Date) {
   if (unit === 'day') {

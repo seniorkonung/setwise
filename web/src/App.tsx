@@ -6,14 +6,16 @@ import { db, normAt } from './db'
 import { ErrorToast } from './ErrorToast'
 import { ExerciseEditor } from './ExerciseEditor'
 import { ExercisesPage } from './ExercisesPage'
-import { muscles, regions } from './muscles'
+import { muscles, regions, type MuscleId } from './muscles'
 import { MuscleRow } from './MuscleRow'
 import { NormsPage } from './NormsPage'
-import { addDays, dayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
-import { previousBlock, setsByMuscle } from './progress'
+import { addDays, dayKey, fromDayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
+import { doneSets, previousBlock, setsByMuscle } from './progress'
 import { useSwipe } from './useSwipe'
 
 const unitLabels: Record<Unit, string> = { day: 'День', week: 'Неделя' }
+
+const startFormat = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' })
 
 // Текущее время раз в минуту: в полночь текущий период сменяется без перезагрузки
 function useNow() {
@@ -28,7 +30,7 @@ function useNow() {
 // Открытое упражнение: правка существующего или создание нового с названием из поиска
 type EditingExercise = { id: string | null; name: string; saved: (id: string) => void }
 
-// Блоки упражнений за день и подходы на мышцы к недельной норме
+// Блоки упражнений за день и подходы на мышцы к норме: в дне — за 7 дней по этот день, в неделе — за неделю
 export default function App() {
   const now = useNow()
   const [unit, setUnit] = useState<Unit>('day')
@@ -56,13 +58,21 @@ export default function App() {
   const byId = new Map(exercises.map((e) => [e.id, e]))
   const shownDay = dayKey(start)
   const week = dayKey(startOfWeek(start))
-  const weekEnd = dayKey(addDays(startOfWeek(start), 7))
-  // Неделя до показанного дня включительно: в режиме дня прогресс — на конец этого дня
-  const until = unit === 'day' ? dayKey(end) : weekEnd
-  const weekSets = setsByMuscle(
-    blocks.filter((b) => b.day >= week && b.day < until),
+  // Окно прогресса: в дне — скользящие 7 дней по показанный день, чтобы граница недели не обнуляла
+  // недавние подходы; в неделе — календарная неделя для итогов
+  const windowDays = Array.from({ length: 7 }, (_, i) => dayKey(addDays(unit === 'day' ? addDays(start, -6) : startOfWeek(start), i)))
+  const windowSets = setsByMuscle(
+    blocks.filter((b) => b.day >= windowDays[0] && b.day <= windowDays[6]),
     byId,
   )
+  // Начало учёта — первый день со сделанным подходом: дни окна до него не в счёт, и норма окна
+  // уменьшается по дням учёта
+  const firstDay = blocks
+    .filter((b) => doneSets(b) > 0)
+    .map((b) => b.day)
+    .sort()[0]
+  const trackedDays = firstDay ? windowDays.filter((d) => d >= firstDay).length : 7
+  const normOf = (muscle: MuscleId) => Math.ceil((normAt(norms, muscle, week) * trackedDays) / 7)
   const dayBlocks = blocks.filter((b) => b.day === shownDay).sort((a, b) => a.createdAt - b.createdAt)
   const daySets = setsByMuscle(dayBlocks, byId)
   const noNorms = muscles.every((m) => normAt(norms, m.id, week) === 0)
@@ -141,31 +151,25 @@ export default function App() {
               + Упражнение
             </button>
 
-            {daySets.size > 0 && (
-              <>
-                <h2 className="mt-6 mb-2 px-1 text-sm text-stone-500">Мышцы за день · к норме недели</h2>
-                <ul className="rounded-2xl bg-white px-4 py-1 shadow-sm">
-                  {muscles
-                    .filter((m) => daySets.has(m.id))
-                    .map((m) => (
-                      <MuscleRow key={m.id} name={m.name} week={weekSets.get(m.id)} norm={normAt(norms, m.id, week)} day={daySets.get(m.id)} />
-                    ))}
-                </ul>
-              </>
-            )}
+            <h2 className="mt-6 mb-1 px-1 text-sm text-stone-500">За 7 дней по этот день</h2>
           </>
-        ) : (
-          regions.map((r) => (
-            <section key={r.name} className="mb-3">
-              <h2 className="mb-1 px-1 text-sm text-stone-500">{r.name}</h2>
-              <ul className="rounded-2xl bg-white px-4 py-1 shadow-sm">
-                {r.muscles.map((m) => (
-                  <MuscleRow key={m.id} name={m.name} week={weekSets.get(m.id)} norm={normAt(norms, m.id, week)} />
-                ))}
-              </ul>
-            </section>
-          ))
+        ) : null}
+
+        {trackedDays > 0 && trackedDays < 7 && (
+          <p className="mb-2 px-1 text-xs text-stone-400">
+            Учёт идёт с {startFormat.format(fromDayKey(firstDay!))} — норма на {trackedDays} из 7 дней
+          </p>
         )}
+        {regions.map((r) => (
+          <section key={r.name} className="mb-3">
+            <h3 className="mb-1 px-1 text-xs text-stone-400">{r.name}</h3>
+            <ul className="rounded-2xl bg-white px-4 py-1 shadow-sm">
+              {r.muscles.map((m) => (
+                <MuscleRow key={m.id} name={m.name} sets={windowSets.get(m.id)} norm={normOf(m.id)} day={unit === 'day' ? daySets.get(m.id) : undefined} />
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
 
       {adding && (
