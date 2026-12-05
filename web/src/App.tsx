@@ -2,15 +2,17 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { AddBlockSheet } from './AddBlockSheet'
 import { BlockCard } from './BlockCard'
-import { db, normAt } from './db'
+import { activityMinutes, cardioMinutes, cardioTargets, cardioValue } from './cardio'
+import { CardioCard, CardioSheet } from './CardioSheet'
+import { db, normAt, type CardioSession } from './db'
 import { ErrorToast } from './ErrorToast'
 import { ExerciseEditor } from './ExerciseEditor'
 import { ExercisesPage } from './ExercisesPage'
 import { muscles, regions } from './muscles'
-import { MuscleRow } from './MuscleRow'
 import { NormsPage } from './NormsPage'
 import { addDays, appNow, dayKey, fromDayKey, periodLabel, periodOf, startOfWeek, type Unit } from './periods'
-import { doneSets, previousBlock, setsByMuscle } from './progress'
+import { doneSets, formatNumber, loadBreakdown, previousBlock, setsByMuscle } from './progress'
+import { ProgressRow } from './ProgressRow'
 import { useSwipe } from './useSwipe'
 
 const unitLabels: Record<Unit, string> = { day: 'День', week: 'Неделя' }
@@ -25,6 +27,12 @@ function useNow() {
     return () => clearInterval(timer)
   }, [])
   return now
+}
+
+// Неделя, в которую начат учёт (первый день first), подписывается неполной, чтобы её недобор был понятен
+function PartialWeek({ first, week }: { first: string | undefined; week: string[] }) {
+  if (first === undefined || first <= week[0] || first > week[6]) return null
+  return <p className="mb-2 px-1 text-xs text-stone-400">Неполная неделя: учёт с {startFormat.format(fromDayKey(first))}</p>
 }
 
 // Открытое упражнение: правка существующего или создание нового с названием из поиска
@@ -46,14 +54,17 @@ export default function App() {
   const blocks = useLiveQuery(() => db.blocks.toArray())
   const exercises = useLiveQuery(() => db.exercises.toArray())
   const norms = useLiveQuery(() => db.norms.toArray())
+  const cardio = useLiveQuery(() => db.cardio.toArray())
 
   const [adding, setAdding] = useState(false)
   const [editingNorms, setEditingNorms] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [editing, setEditing] = useState<EditingExercise | null>(null)
+  // Открытая кардиотренировка; null внутри — новая
+  const [cardioOpen, setCardioOpen] = useState<{ session: CardioSession | null } | null>(null)
 
   // Корень рисуется и до загрузки данных: к нему с первой отрисовки привязан свайп
-  if (!blocks || !exercises || !norms) return <div ref={root} className="min-h-dvh" />
+  if (!blocks || !exercises || !norms || !cardio) return <div ref={root} className="min-h-dvh" />
 
   const byId = new Map(exercises.map((e) => [e.id, e]))
   const shownDay = dayKey(start)
@@ -65,15 +76,18 @@ export default function App() {
     blocks.filter((b) => b.day >= windowDays[0] && b.day <= windowDays[6]),
     byId,
   )
-  // Начало учёта — первый день со сделанным подходом. Норма от него не зависит: неделя, в которую
-  // начат учёт, только подписывается неполной, чтобы её недобор в истории был понятен
+  const windowCardio = cardioMinutes(cardio.filter((c) => c.day >= windowDays[0] && c.day <= windowDays[6]))
+  // Начало учёта — первый день со сделанным подходом или кардиотренировкой; у силовых и кардио своё.
+  // Норма от него не зависит
   const firstDay = blocks
     .filter((b) => doneSets(b) > 0)
     .map((b) => b.day)
     .sort()[0]
-  const partialWeek = unit === 'week' && firstDay !== undefined && firstDay > windowDays[0] && firstDay <= windowDays[6]
+  const firstCardioDay = cardio.map((c) => c.day).sort()[0]
   const dayBlocks = blocks.filter((b) => b.day === shownDay).sort((a, b) => a.createdAt - b.createdAt)
   const daySets = setsByMuscle(dayBlocks, byId)
+  const dayCardio = cardio.filter((c) => c.day === shownDay).sort((a, b) => a.createdAt - b.createdAt)
+  const dayCardioMinutes = cardioMinutes(dayCardio)
   const noNorms = muscles.every((m) => normAt(norms, m.id, week) === 0)
 
   const tabClass = (active: boolean) => `shrink-0 rounded-full px-3 py-1.5 text-sm ${active ? 'bg-stone-900 text-white' : 'bg-stone-100 text-stone-700'}`
@@ -142,26 +156,72 @@ export default function App() {
                 />
               ))}
             </ul>
-            <button
-              type="button"
-              className="mt-2 rounded-2xl border-2 border-dashed border-stone-300 py-3 text-stone-500"
-              onClick={() => setAdding(true)}
-            >
-              + Упражнение
-            </button>
+            {dayCardio.length > 0 && (
+              <ul className="mt-2 flex flex-col gap-2">
+                {dayCardio.map((c) => (
+                  <CardioCard key={c.id} session={c} onOpen={() => setCardioOpen({ session: c })} />
+                ))}
+              </ul>
+            )}
+            <div className="mt-2 flex gap-2">
+              <button type="button" className="flex-1 rounded-2xl border-2 border-dashed border-stone-300 py-3 text-stone-500" onClick={() => setAdding(true)}>
+                + Упражнение
+              </button>
+              <button
+                type="button"
+                className="flex-1 rounded-2xl border-2 border-dashed border-stone-300 py-3 text-stone-500"
+                onClick={() => setCardioOpen({ session: null })}
+              >
+                + Кардио
+              </button>
+            </div>
 
             <h2 className="mt-6 mb-1 px-1 text-sm text-stone-500">За 7 дней по этот день</h2>
           </>
         ) : null}
 
-        {partialWeek && <p className="mb-2 px-1 text-xs text-stone-400">Неполная неделя: учёт с {startFormat.format(fromDayKey(firstDay))}</p>}
+        <section className="mb-3">
+          <h3 className="mb-1 px-1 text-xs text-stone-400">Кардио, минут</h3>
+          {unit === 'week' && <PartialWeek first={firstCardioDay} week={windowDays} />}
+          <ul className="rounded-2xl bg-white px-4 py-1 shadow-sm">
+            {cardioTargets.map((t) => {
+              const today = cardioValue(t.id, dayCardioMinutes)
+              return (
+                <ProgressRow
+                  key={t.id}
+                  name={t.name}
+                  done={cardioValue(t.id, windowCardio)}
+                  norm={normAt(norms, t.id, week)}
+                  day={unit === 'day' && today > 0 ? today : undefined}
+                  detail={
+                    t.id === 'activity' && activityMinutes(windowCardio) > 0
+                      ? `Z2–Z3 ${formatNumber(windowCardio.moderate)} · Z4–Z5 ${formatNumber(windowCardio.intense)} × 2`
+                      : undefined
+                  }
+                />
+              )
+            })}
+          </ul>
+        </section>
+
+        {unit === 'week' && <PartialWeek first={firstDay} week={windowDays} />}
         {regions.map((r) => (
           <section key={r.name} className="mb-3">
             <h3 className="mb-1 px-1 text-xs text-stone-400">{r.name}</h3>
             <ul className="rounded-2xl bg-white px-4 py-1 shadow-sm">
-              {r.muscles.map((m) => (
-                <MuscleRow key={m.id} name={m.name} sets={windowSets.get(m.id)} norm={normAt(norms, m.id, week)} day={unit === 'day' ? daySets.get(m.id) : undefined} />
-              ))}
+              {r.muscles.map((m) => {
+                const sets = windowSets.get(m.id)
+                return (
+                  <ProgressRow
+                    key={m.id}
+                    name={m.name}
+                    done={sets?.total ?? 0}
+                    norm={normAt(norms, m.id, week)}
+                    day={unit === 'day' ? daySets.get(m.id)?.total : undefined}
+                    detail={sets && loadBreakdown(sets)}
+                  />
+                )
+              })}
             </ul>
           </section>
         ))}
@@ -184,6 +244,7 @@ export default function App() {
           onClose={() => setBrowsing(false)}
         />
       )}
+      {cardioOpen && <CardioSheet session={cardioOpen.session} day={shownDay} onClose={() => setCardioOpen(null)} />}
       {editingNorms && <NormsPage norms={norms} week={week} onClose={() => setEditingNorms(false)} />}
       {editing && (
         <ExerciseEditor

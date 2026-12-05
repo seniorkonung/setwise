@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
+import type { CardioTarget, Zone } from './cardio'
 import type { Load, MuscleId } from './muscles'
 
 // Упражнение и мышцы, которые оно нагружает, со степенью нагрузки на каждую
@@ -25,12 +26,25 @@ export type Block = {
   createdAt: number
 }
 
-// Норма мышцы — подходов за неделю, действует с недели from до следующей записи мышцы:
-// прошлые недели считаются по нормам, которые действовали тогда
-export type Norm = {
-  // Мышца и неделя from: за неделю у мышцы одна запись
+// Кардиотренировка: минуты в пульсовых зонах с нагрудного датчика. Вид активности не важен,
+// и длительность подряд тоже: в нормы идёт сумма минут
+export type CardioSession = {
   id: string
-  muscle: MuscleId
+  // Ключ дня 'YYYY-MM-DD'
+  day: string
+  minutes: Record<Zone, number>
+  createdAt: number
+}
+
+// Цель нормы: мышца — подходов за неделю, кардио — минут за неделю
+export type NormTarget = MuscleId | CardioTarget
+
+// Норма действует с недели from до следующей записи цели: прошлые недели считаются по нормам,
+// которые действовали тогда
+export type Norm = {
+  // Цель и неделя from: за неделю у цели одна запись
+  id: string
+  target: NormTarget
   // Ключ понедельника недели
   from: string
   weekly: number
@@ -40,6 +54,7 @@ export const db = new Dexie('setwise') as Dexie & {
   exercises: EntityTable<Exercise, 'id'>
   blocks: EntityTable<Block, 'id'>
   norms: EntityTable<Norm, 'id'>
+  cardio: EntityTable<CardioSession, 'id'>
 }
 
 db.version(1).stores({
@@ -71,6 +86,19 @@ db.version(3)
       .toCollection()
       .modify((exercise) => {
         for (const [muscle, load] of Object.entries(exercise.loads)) if (load === 'low') delete exercise.loads[muscle]
+      }),
+  )
+
+// Нормы есть и у кардио: норма относится к цели — мышце или норме кардио
+db.version(4)
+  .stores({ cardio: 'id' })
+  .upgrade((tx) =>
+    tx
+      .table('norms')
+      .toCollection()
+      .modify((norm) => {
+        norm.target = norm.muscle
+        delete norm.muscle
       }),
   )
 
@@ -107,6 +135,6 @@ export async function removeSet(block: Block, index: number) {
   await db.blocks.update(block.id, { sets: block.sets.filter((_, i) => i !== index) })
 }
 
-export function normAt(norms: Norm[], muscle: MuscleId, week: string) {
-  return norms.filter((n) => n.muscle === muscle && n.from <= week).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.weekly ?? 0
+export function normAt(norms: Norm[], target: NormTarget, week: string) {
+  return norms.filter((n) => n.target === target && n.from <= week).sort((a, b) => a.from.localeCompare(b.from)).at(-1)?.weekly ?? 0
 }

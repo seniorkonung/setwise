@@ -1,21 +1,27 @@
 import { useState } from 'react'
+import { cardioTargets } from './cardio'
 import { db, normAt, type Norm } from './db'
 import { muscles, regions } from './muscles'
 import { formatNumber, parseNumber } from './progress'
 import { usePage } from './usePage'
 
-// Нормы мышц — подходов за неделю; изменённая норма действует с текущей недели, прошлые недели
-// остаются при прежней
+const targets = [...cardioTargets, ...muscles]
+
+// Разделы норм: кардио в минутах, затем мышцы по отделам в подходах
+const sections = [{ name: 'Кардио, минут', items: cardioTargets }, ...regions.map((r) => ({ name: r.name, items: r.muscles }))]
+
+// Нормы на неделю: мышц — подходов, кардио — минут. Изменённая норма действует с текущей недели,
+// прошлые недели остаются при прежней
 export function NormsPage({ norms, week, onClose }: { norms: Norm[]; week: string; onClose: () => void }) {
   const close = usePage(onClose)
-  const current = Object.fromEntries(muscles.map((m) => [m.id, normAt(norms, m.id, week)]))
-  const [texts, setTexts] = useState(() => Object.fromEntries(muscles.map((m) => [m.id, current[m.id] ? formatNumber(current[m.id]) : ''])))
-  const parsed = muscles.map((m) => ({ muscle: m.id, weekly: parseNumber(texts[m.id]) }))
+  const current = Object.fromEntries(targets.map((t) => [t.id, normAt(norms, t.id, week)]))
+  const [texts, setTexts] = useState(() => Object.fromEntries(targets.map((t) => [t.id, current[t.id] ? formatNumber(current[t.id]) : ''])))
+  const parsed = targets.map((t) => ({ target: t.id, weekly: parseNumber(texts[t.id]) }))
   const valid = parsed.every((n) => n.weekly !== undefined)
 
   async function save() {
-    const changed = parsed.filter((n) => (n.weekly ?? 0) !== current[n.muscle])
-    await db.norms.bulkPut(changed.map((n) => ({ id: `${n.muscle}:${week}`, muscle: n.muscle, from: week, weekly: n.weekly ?? 0 })))
+    const changed = parsed.filter((n) => (n.weekly ?? 0) !== current[n.target])
+    await db.norms.bulkPut(changed.map((n) => ({ id: `${n.target}:${week}`, target: n.target, from: week, weekly: n.weekly ?? 0 })))
     close()
   }
 
@@ -32,12 +38,12 @@ export function NormsPage({ norms, week, onClose }: { norms: Norm[]; week: strin
           </button>
         </div>
 
-        <h3 className="mb-2 text-xs text-stone-500">Подходов на мышцу за неделю — с текущей недели</h3>
-        {regions.map((r) => (
+        <h3 className="mb-2 text-xs text-stone-500">На неделю — с текущей недели: кардио в минутах, мышцы в подходах</h3>
+        {sections.map((r) => (
           <section key={r.name} className="mb-3 rounded-xl bg-white px-3 py-2 shadow-sm">
             <h4 className="py-1 text-xs text-stone-400">{r.name}</h4>
             <ul>
-              {r.muscles.map((m) => (
+              {r.items.map((m) => (
                 <li key={m.id} className="flex items-center justify-between py-1">
                   <span>{m.name}</span>
                   <input
